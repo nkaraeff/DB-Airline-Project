@@ -1,0 +1,153 @@
+<h2>Admin • Flights</h2>
+<a href="/admin">← back</a>
+
+<h4>Add Flight</h4>
+<input id="fn" placeholder="flight_number (KE101)">
+<input id="air" placeholder="airline (Korean Air)">
+<input id="wd" placeholder="weekdays (Mon,Wed,Fri)">
+<button onclick="createFlight()">Create</button>
+
+<hr>
+
+<h4>All Flights</h4>
+<table id="tbl">
+  <thead>
+    <tr>
+      <th>Flight No</th>
+      <th>Airline</th>
+      <th>Weekdays</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+<hr>
+
+<h4>Edit Flight</h4>
+<div id="editBox" style="display:none;border:1px solid #ccc;padding:10px;">
+  <div><b id="editKey"></b></div>
+  <input id="eAir" placeholder="airline (optional)">
+  <input id="eWd" placeholder="weekdays (optional)">
+  <button onclick="saveEdit()">Save</button>
+  <button onclick="cancelEdit()">Cancel</button>
+</div>
+
+<script>
+let editing = { flightNumber: null };
+
+function esc(v){ return (v ?? "").toString(); }
+
+async function safeJson(r) {
+  const text = await r.text();
+  if (!r.ok) throw new Error(`HTTP ${r.status}\n${text}`);
+  try { return JSON.parse(text); }
+  catch { throw new Error("Server JSON qaytarmadı:\n" + text); }
+}
+
+async function load() {
+  try {
+    const r = await fetch("/api/admin/flights");
+    const data = await safeJson(r);
+
+    const tb = document.querySelector("#tbl tbody");
+    tb.innerHTML = "";
+
+    data.forEach(f => {
+      tb.innerHTML += `
+        <tr>
+          <td>${f.flight_number}</td>
+          <td>${esc(f.airline)}</td>
+          <td>${esc(f.weekdays)}</td>
+          <td>
+            <button onclick="editRow('${f.flight_number}', '${esc(f.airline)}', '${esc(f.weekdays)}')">Edit</button>
+            <button onclick="delRow('${f.flight_number}')">Delete</button>
+          </td>
+        </tr>`;
+    });
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+async function createFlight() {
+  try {
+    const body = {
+      flight_number: fn.value.trim(),
+      airline: air.value.trim(),
+      weekdays: wd.value.trim()
+    };
+
+    const r = await fetch("/api/admin/flights", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+
+    await safeJson(r);
+    fn.value = ""; air.value = ""; wd.value = "";
+    await load();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+function editRow(flightNumber, airlineVal, weekdaysVal) {
+  editing.flightNumber = flightNumber;
+  editKey.textContent = `Editing: ${flightNumber}`;
+  editBox.style.display = "block";
+
+  // mövcud dəyərləri doldururuq (daha rahat)
+  eAir.value = airlineVal || "";
+  eWd.value = weekdaysVal || "";
+}
+
+async function saveEdit() {
+  try {
+    const body = {};
+    if (eAir.value.trim()) body.airline = eAir.value.trim();
+    if (eWd.value.trim()) body.weekdays = eWd.value.trim();
+
+    if (Object.keys(body).length === 0) {
+      return alert("Heç bir sahə dəyişdirilməyib.");
+    }
+
+    const flightNumber = editing.flightNumber;
+
+    const r = await fetch(`/api/admin/flights/${encodeURIComponent(flightNumber)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+
+    await safeJson(r);
+    cancelEdit();
+    await load();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+function cancelEdit() {
+  editBox.style.display = "none";
+  editing = { flightNumber: null };
+  eAir.value = ""; eWd.value = "";
+}
+
+async function delRow(flightNumber) {
+  if (!confirm("Delete this flight? (will cascade flight_legs & leg_instances)")) return;
+
+  try {
+    const r = await fetch(`/api/admin/flights/${encodeURIComponent(flightNumber)}`, {
+      method: "DELETE"
+    });
+
+    await safeJson(r);
+    await load();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+load();
+</script>

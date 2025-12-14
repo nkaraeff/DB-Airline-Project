@@ -1,0 +1,203 @@
+<h2>Admin • Leg Instances</h2>
+
+<a href="/admin">← back</a>
+
+<h4>Create Leg Instance</h4>
+<input id="fn" placeholder="flight_number (KE101)">
+<input id="leg" type="number" placeholder="leg_number (1)">
+<input id="date" type="date">
+<input id="air" type="number" placeholder="airplane_id (1001)">
+<input id="seats" type="number" placeholder="available seats (e.g. 180)">
+<input id="dep" placeholder="departure (ICN)">
+<input id="arr" placeholder="arrival (CJU)">
+<button onclick="createInst()">Create</button>
+
+<p style="color:#666;margin-top:6px;">
+    During insertion, the number of seats must be equal to AIRPLANE_TYPE.max_seats (trigger requirement).
+</p>
+
+<hr>
+
+<h4>List / Filter</h4>
+<input id="fFn" placeholder="flight_number (KE101)">
+<input id="fDate" type="date">
+<button onclick="loadFiltered()">Load by Flight + Date</button>
+<button onclick="loadAll()">Load All</button>
+
+<table id="tbl">
+  <thead>
+    <tr>
+      <th>Flight</th><th>Leg</th><th>Date</th><th>Airplane</th>
+      <th>Seats</th><th>Dep</th><th>Arr</th>
+      <th>Dep Time</th><th>Arr Time</th><th>Actions</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+<hr>
+
+<h4>Edit Leg Instance</h4>
+<div id="editBox" style="display:none;border:1px solid #ccc;padding:10px;">
+  <div><b id="editKey"></b></div>
+
+  <input id="eSeats" type="number" placeholder="number_of_available_seats (optional)">
+  <input id="eAirplane" type="number" placeholder="airplane_id (optional)">
+  <input id="eDepTime" placeholder="departure_time (YYYY-MM-DD HH:MM:SS optional)">
+  <input id="eArrTime" placeholder="arrival_time (YYYY-MM-DD HH:MM:SS optional)">
+
+  <button onclick="saveEdit()">Save</button>
+  <button onclick="cancelEdit()">Cancel</button>
+</div>
+
+<script>
+let editing = { flightNumber: null, legNumber: null, flightDate: null };
+
+function esc(v){ return (v ?? "").toString(); }
+
+function render(rows) {
+  const tb = document.querySelector("#tbl tbody");
+  tb.innerHTML = "";
+  rows.forEach(x => {
+    const d = (x.flight_date || "").slice(0,10);
+    tb.innerHTML += `
+      <tr>
+        <td>${x.flight_number}</td>
+        <td>${x.leg_number}</td>
+        <td>${d}</td>
+        <td>${x.airplane_id}</td>
+        <td>${x.number_of_available_seats}</td>
+        <td>${x.departure_airport_code}</td>
+        <td>${x.arrival_airport_code}</td>
+        <td>${esc(x.departure_time)}</td>
+        <td>${esc(x.arrival_time)}</td>
+        <td>
+          <button onclick="editInst('${x.flight_number}', ${x.leg_number}, '${d}')">Edit</button>
+          <button onclick="delInst('${x.flight_number}', ${x.leg_number}, '${d}')">Delete</button>
+        </td>
+      </tr>`;
+  });
+}
+
+async function loadAll() {
+  const r = await fetch("/api/admin/leg-instances");
+  const d = await r.json();
+  if (!r.ok) return alert(JSON.stringify(d, null, 2));
+  render(d);
+}
+
+async function loadFiltered() {
+  if (!fFn.value || !fDate.value) {
+    return alert("flight_number və date daxil et");
+  }
+
+  const url = `/api/admin/leg-instances/${encodeURIComponent(fFn.value)}/${fDate.value}`;
+  const r = await fetch(url);
+
+  const text = await r.text(); // ⚠️ əvvəl TEXT oxu
+
+  if (!r.ok) {
+    alert(`HTTP ${r.status}\n` + text); // 404 HTML-ni görəcəksən
+    return;
+  }
+
+  let d;
+  try {
+    d = JSON.parse(text);
+  } catch {
+    return alert("Server JSON qaytarmadı:\n" + text);
+  }
+
+  render(d);
+}
+
+
+async function createInst() {
+  const body = {
+    flight_number: fn.value,
+    leg_number: Number(leg.value),
+    flight_date: date.value,
+    airplane_id: Number(air.value),
+    number_of_available_seats: Number(seats.value),
+    departure_airport_code: dep.value,
+    arrival_airport_code: arr.value
+  };
+
+  const r = await fetch("/api/admin/leg-instances", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+
+  const data = await r.json();
+  if (!r.ok) return alert(JSON.stringify(data, null, 2));
+  await loadAll();
+}
+
+function editInst(flightNumber, legNumber, flightDate) {
+  editing.flightNumber = flightNumber;
+  editing.legNumber = legNumber;
+  editing.flightDate = flightDate;
+
+  editKey.textContent = `Editing: ${flightNumber} / Leg ${legNumber} / ${flightDate}`;
+  editBox.style.display = "block";
+
+  eSeats.value = "";
+  eAirplane.value = "";
+  eDepTime.value = "";
+  eArrTime.value = "";
+}
+
+async function saveEdit() {
+  const body = {};
+  if (eSeats.value) body.number_of_available_seats = Number(eSeats.value);
+  if (eAirplane.value) body.airplane_id = Number(eAirplane.value);
+  if (eDepTime.value) body.departure_time = eDepTime.value;
+  if (eArrTime.value) body.arrival_time = eArrTime.value;
+
+  if (Object.keys(body).length === 0) {
+    return alert("Heç bir sahə doldurulmayıb.");
+  }
+
+  const { flightNumber, legNumber, flightDate } = editing;
+
+  const r = await fetch(`/api/admin/leg-instances/${flightNumber}/${legNumber}/${flightDate}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+
+  const data = await r.json();
+  if (!r.ok) return alert(JSON.stringify(data, null, 2));
+
+  cancelEdit();
+  await loadAll();
+}
+
+function cancelEdit() {
+  editBox.style.display = "none";
+  editing = { flightNumber: null, legNumber: null, flightDate: null };
+}
+
+async function delInst(flightNumber, legNumber, flightDate) {
+  if (!confirm("Delete this leg instance? (will cascade reservations)")) return;
+
+  const url = `/api/admin/leg-instances/${encodeURIComponent(flightNumber)}/${legNumber}/${flightDate}`;
+  const r = await fetch(url, { method: "DELETE" });
+
+  const text = await r.text(); // ⚠️ əvvəl text oxu
+
+  if (!r.ok) {
+    alert(`DELETE failed (${r.status})\n` + text);
+    return;
+  }
+
+  const data = JSON.parse(text); // indi təhlükəsizdir
+  console.log("Deleted:", data);
+
+  await loadAll();
+}
+
+
+loadAll();
+</script>

@@ -1,0 +1,148 @@
+<h2>Admin • Flight Legs</h2>
+
+<a href="/admin">← back</a>
+
+<h4>Add Flight Leg</h4>
+<input id="fn" placeholder="flight_number (KE101)">
+<input id="leg" type="number" placeholder="leg_number (1)">
+<input id="dep" placeholder="departure (ICN)">
+<input id="arr" placeholder="arrival (CJU)">
+<input id="sdt" placeholder="sched dep time (09:00:00)">
+<input id="sat" placeholder="sched arr time (10:10:00)">
+<button onclick="createLeg()">Create</button>
+
+<hr>
+
+<h4>All Flight Legs</h4>
+<table id="tbl">
+  <thead>
+    <tr>
+      <th>Flight</th><th>Leg</th><th>Dep</th><th>Arr</th>
+      <th>Sched Dep</th><th>Sched Arr</th><th>Actions</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+<hr>
+
+<h4>Edit Flight Leg</h4>
+<div id="editBox" style="display:none;border:1px solid #ccc;padding:10px;">
+  <div><b id="editKey"></b></div>
+  <input id="eDep" placeholder="departure_airport_code (optional)">
+  <input id="eArr" placeholder="arrival_airport_code (optional)">
+  <input id="eSdt" placeholder="scheduled_departure_time (HH:MM:SS optional)">
+  <input id="eSat" placeholder="scheduled_arrival_time (HH:MM:SS optional)">
+  <button onclick="saveEdit()">Save</button>
+  <button onclick="cancelEdit()">Cancel</button>
+</div>
+
+<script>
+let editing = { flightNumber: null, legNumber: null };
+
+async function load() {
+  const r = await fetch("/api/admin/flight-legs");
+  const data = await r.json();
+
+  const tb = document.querySelector("#tbl tbody");
+  tb.innerHTML = "";
+
+  data.forEach(x => {
+    tb.innerHTML += `
+      <tr>
+        <td>${x.flight_number}</td>
+        <td>${x.leg_number}</td>
+        <td>${x.departure_airport_code}</td>
+        <td>${x.arrival_airport_code}</td>
+        <td>${x.scheduled_departure_time}</td>
+        <td>${x.scheduled_arrival_time}</td>
+        <td>
+          <button onclick="editRow('${x.flight_number}', ${x.leg_number})">Edit</button>
+          <button onclick="delRow('${x.flight_number}', ${x.leg_number})">Delete</button>
+        </td>
+      </tr>`;
+  });
+}
+
+async function createLeg() {
+  const body = {
+    flight_number: fn.value,
+    leg_number: Number(leg.value),
+    departure_airport_code: dep.value,
+    arrival_airport_code: arr.value,
+    scheduled_departure_time: sdt.value,
+    scheduled_arrival_time: sat.value
+  };
+
+  const r = await fetch("/api/admin/flight-legs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+
+  const data = await r.json();
+  if (!r.ok) return alert(JSON.stringify(data, null, 2));
+
+  await load();
+}
+
+function editRow(flightNumber, legNumber) {
+  editing.flightNumber = flightNumber;
+  editing.legNumber = legNumber;
+
+  editKey.textContent = `Editing: ${flightNumber} / Leg ${legNumber}`;
+  editBox.style.display = "block";
+
+  // fields boş qalır (istəsən mövcud dəyərləri də doldura bilərik)
+  eDep.value = "";
+  eArr.value = "";
+  eSdt.value = "";
+  eSat.value = "";
+}
+
+async function saveEdit() {
+  const body = {};
+  if (eDep.value) body.departure_airport_code = eDep.value;
+  if (eArr.value) body.arrival_airport_code = eArr.value;
+  if (eSdt.value) body.scheduled_departure_time = eSdt.value;
+  if (eSat.value) body.scheduled_arrival_time = eSat.value;
+
+  if (Object.keys(body).length === 0) {
+    return alert("Heç bir sahə doldurulmayıb.");
+  }
+
+  const { flightNumber, legNumber } = editing;
+
+  const r = await fetch(`/api/admin/flight-legs/${flightNumber}/${legNumber}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+
+  const data = await r.json();
+  if (!r.ok) return alert(JSON.stringify(data, null, 2));
+
+  cancelEdit();
+  await load();
+}
+
+function cancelEdit() {
+  editBox.style.display = "none";
+  editing = { flightNumber: null, legNumber: null };
+}
+
+async function delRow(flightNumber, legNumber) {
+  if (!confirm("Delete this flight leg? (will cascade leg_instances)")) return;
+
+  const r = await fetch(`/api/admin/flight-legs/${flightNumber}/${legNumber}`, {
+    method: "DELETE"
+  });
+
+  const data = await r.json();
+  if (!r.ok) return alert(JSON.stringify(data, null, 2));
+
+  await load();
+}
+
+load();
+</script>

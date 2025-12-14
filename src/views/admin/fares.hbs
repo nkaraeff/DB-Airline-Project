@@ -1,0 +1,72 @@
+<h2>Admin • Fares</h2>
+
+<h4>Add Fare</h4>
+<input id="fn" placeholder="flight_number (AZ101)">
+<input id="leg" type="number" placeholder="leg_number (1)">
+<input id="cls" placeholder="class (Economy)">
+<input id="price" type="number" placeholder="price (90)">
+<input id="cur" placeholder="currency (AZN)">
+<button onclick="addFare()">Add</button>
+
+<hr>
+
+<h4>All Fares</h4>
+<table>
+  <thead>
+    <tr>
+      <th>Flight</th>
+      <th>Leg</th>
+      <th>Class</th>
+      <th>Price</th>
+      <th>Currency</th>
+      <th>Action</th>
+    </tr>
+  </thead>
+  <tbody id="tbl"></tbody>
+</table>
+
+<script>
+async function load() {
+  const r = await fetch("/api/admin/fares");
+  const data = await r.json();
+
+  tbl.innerHTML = "";
+  data.forEach(f => {
+    tbl.innerHTML += `
+      <tr>
+        <td>${f.flight_number}</td>
+        <td>${f.leg_number}</td>
+        <td>${f.class}</td>
+        <td>${f.price}</td>
+        <td>${f.currency}</td>
+        <td>
+          <button onclick="delFare(${f.fare_id})">Delete</button>
+        </td>
+      </tr>
+    `;
+  });
+}
+
+async function addFare() {
+  await fetch("/api/admin/fares", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      flight_number: fn.value,
+      leg_number: Number(leg.value),
+      class: cls.value,
+      price: Number(price.value),
+      currency: cur.value || "AZN"
+    })
+  });
+  load();
+}
+
+async function delFare(id) {
+  if (!confirm("Delete fare?")) return;
+  await fetch("/api/admin/fares/" + id, { method: "DELETE" });
+  load();
+}
+
+load();
+</script>

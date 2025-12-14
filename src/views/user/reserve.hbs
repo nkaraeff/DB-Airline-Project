@@ -1,0 +1,75 @@
+<h2>Make Reservation</h2>
+
+<p id="msg" style="color:#a00;"></p>
+
+<div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+  <input placeholder="Flight No (KE123)" id="f">
+  <input placeholder="Leg (1)" id="l" type="number" min="1">
+  <input type="date" id="d">
+  <input placeholder="Seat (12)" id="s" type="number" min="1">
+  <input placeholder="Name" id="n">
+  <input placeholder="Phone" id="p">
+  <button onclick="reserve()">Reserve</button>
+</div>
+
+<pre id="out" style="background:#f6f6f6;padding:10px;border:1px solid #ddd;white-space:pre-wrap;"></pre>
+
+<script>
+async function reserve() {
+  msg.style.color = "#a00";
+  msg.textContent = "";
+  out.textContent = "";
+
+  const body = {
+    flight_number: f.value.trim(),
+    leg_number: Number(l.value),
+    flight_date: d.value,
+    seat_number: Number(s.value),
+    customer_name: n.value.trim(),
+    customer_phone: p.value.trim()
+  };
+
+  if (!body.flight_number || !body.flight_date || !body.customer_name || !body.customer_phone) {
+    msg.textContent = "Please fill all required fields.";
+    return;
+  }
+
+  if (!Number.isFinite(body.leg_number) || body.leg_number <= 0) {
+    msg.textContent = "Leg must be a positive number.";
+    return;
+  }
+
+  if (!Number.isFinite(body.seat_number) || body.seat_number <= 0) {
+    msg.textContent = "Seat must be a positive number.";
+    return;
+  }
+
+  try {
+    const r = await fetch("/api/reservations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+
+    const text = await r.text();
+    let data = {};
+    try { data = JSON.parse(text); } catch { data = { message: text }; }
+
+    if (!r.ok) {
+      if (data.code === "SEAT_TAKEN") msg.textContent = "This seat is already reserved. Choose another seat.";
+      else if (data.code === "NO_SEATS") msg.textContent = "No available seats for this flight/date.";
+      else if (data.code === "LEG_NOT_FOUND") msg.textContent = "Flight leg/date not found. Check flight number, leg, and date.";
+      else msg.textContent = data.message || `Reservation failed (HTTP ${r.status}).`;
+      return;
+    }
+
+    msg.style.color = "#060";
+    msg.textContent = "Reservation successfully created!";
+    out.textContent = `Reservation created.\nID: ${data.reservation_id}\nFlight: ${data.flight_number}\nLeg: ${data.leg_number}\nDate: ${data.flight_date}\nSeat: ${data.seat_number}`;
+  } catch (err) {
+    msg.textContent = "Network/server error.";
+    out.textContent = String(err);
+  }
+}
+</script>
+

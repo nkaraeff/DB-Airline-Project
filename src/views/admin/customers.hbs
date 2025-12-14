@@ -1,0 +1,61 @@
+<h2>Admin • Customers</h2>
+
+<h4>Add Customer</h4>
+<input id="name" placeholder="Name">
+<input id="phone" placeholder="Phone">
+<button onclick="addCustomer()">Add</button>
+
+<hr>
+
+<h4>All Customers</h4>
+<table>
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>Name</th>
+      <th>Phone</th>
+      <th>Action</th>
+    </tr>
+  </thead>
+  <tbody id="tbl"></tbody>
+</table>
+
+<script>
+async function load() {
+  const r = await fetch("/api/admin/customers")
+  const data = await r.json()
+  tbl.innerHTML = ""
+  data.forEach(c => {
+    tbl.innerHTML += `
+      <tr>
+        <td>${c.customer_id}</td>
+        <td>${c.name}</td>
+        <td>${c.phone}</td>
+        <td>
+          <button onclick="del(${c.customer_id})">Delete</button>
+        </td>
+      </tr>
+    `
+  })
+}
+
+async function addCustomer() {
+  await fetch("/api/admin/customers", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: name.value,
+      phone: phone.value
+    })
+  })
+  load()
+}
+
+async function del(id) {
+  if (!confirm("Delete customer?")) return
+  await fetch("/api/admin/customers/" + id, { method: "DELETE" })
+  load()
+}
+
+load()
+</script>

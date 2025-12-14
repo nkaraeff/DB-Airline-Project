@@ -1,0 +1,154 @@
+<h2>Admin • Airplane Types</h2>
+<a href="/admin">← back</a>
+
+<h4>Add Type</h4>
+<input id="tName" placeholder="Type (A320)">
+<input id="tSeats" type="number" placeholder="Max seats (180)">
+<input id="tCompany" placeholder="Company (Airbus)">
+<button onclick="addType()">Add</button>
+
+
+<p id="msg" style="color:#a00;"></p>
+
+<hr>
+
+<h4>All Types</h4>
+<table border="1" cellpadding="6">
+  <thead>
+    <tr>
+      <th>Type</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody id="tbl"></tbody>
+</table>
+
+<hr>
+
+<h4>Edit Type</h4>
+<div id="editBox" style="display:none;border:1px solid #ccc;padding:10px;">
+  <div><b id="editKey"></b></div>
+  <input id="eName" placeholder="new airplane_type_name (A321)">
+  <button onclick="saveEdit()">Save</button>
+  <button onclick="cancelEdit()">Cancel</button>
+</div>
+
+<script>
+const el = (id) => document.getElementById(id);
+let editingName = null;
+
+function escapeHtml(s){
+  return String(s)
+    .replaceAll("&","&amp;")
+    .replaceAll("<","&lt;")
+    .replaceAll(">","&gt;")
+    .replaceAll('"',"&quot;")
+    .replaceAll("'","&#039;");
+}
+
+async function load() {
+  msg.textContent = "";
+  const r = await fetch("/api/admin/airplane-types");
+  const data = await r.json();
+
+  tbl.innerHTML = "";
+  data.forEach(x => {
+    const n = x.airplane_type_name;
+    tbl.innerHTML += `
+      <tr>
+        <td>${escapeHtml(n)}</td>
+        <td>
+          <button onclick="editRow('${escapeHtml(n)}')">Edit</button>
+          <button onclick="delRow('${escapeHtml(n)}')">Delete</button>
+        </td>
+      </tr>
+    `;
+  });
+}
+
+async function addType() {
+  msg.textContent = "";
+
+  const body = {
+    airplane_type_name: tName.value.trim(),
+    max_seats: Number(tSeats.value),
+    company: tCompany.value.trim()
+  };
+
+  const r = await fetch("/api/admin/airplane-types", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) return msg.textContent = data.message || JSON.stringify(data);
+
+  tName.value = "";
+  tSeats.value = "";
+  tCompany.value = "";
+
+  load();
+}
+
+function editRow(name) {
+  editingName = name;
+  editKey.textContent = `Editing: ${name}`;
+  editBox.style.display = "block";
+  eName.value = "";
+}
+
+async function saveEdit() {
+  msg.textContent = "";
+
+  const body = {};
+  if (eName.value.trim()) body.airplane_type_name = eName.value.trim();
+  if (eSeats.value) body.max_seats = Number(eSeats.value);
+  if (eCompany.value.trim()) body.company = eCompany.value.trim();
+
+  if (!Object.keys(body).length)
+    return msg.textContent = "No fields filled";
+
+  const r = await fetch(
+    "/api/admin/airplane-types/" + encodeURIComponent(editingName),
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }
+  );
+
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) return msg.textContent = data.message || JSON.stringify(data);
+
+  cancelEdit();
+  load();
+}
+
+function cancelEdit() {
+  editBox.style.display = "none";
+  editingName = null;
+  eName.value = "";
+}
+
+async function delRow(name) {
+  msg.style.color = "#a00";
+  msg.textContent = "";
+
+  if (!confirm("Delete this airplane type?")) return;
+
+  const r = await fetch("/api/admin/airplane-types/" + encodeURIComponent(name), {
+    method: "DELETE"
+  });
+
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    msg.textContent = data.message || JSON.stringify(data, null, 2) || "Delete failed";
+    return;
+  }
+
+  await load();
+}
+
+load();
+</script>

@@ -1,0 +1,69 @@
+<h2>User • Reservation Inquiry</h2>
+
+<a href="/">← back to search</a>
+
+<h4>Find my reservations</h4>
+<input id="phone" placeholder="Phone (01012345678)">
+<button onclick="load()">Search</button>
+
+<table id="tbl">
+  <thead>
+    <tr>
+      <th>ID</th><th>Flight</th><th>Leg</th><th>Date</th><th>Seat</th>
+      <th>Name</th><th>Phone</th><th>Created</th><th>Action</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+<pre id="msg"></pre>
+
+<script>
+async function load() {
+  msg.textContent = "";
+  if (!phone.value) return alert("Enter phone");
+
+  const r = await fetch(`/api/reservations?phone=${encodeURIComponent(phone.value)}`);
+  const data = await r.json();
+
+  if (!r.ok) {
+    msg.textContent = JSON.stringify(data, null, 2);
+    return;
+  }
+
+  const tb = document.querySelector("#tbl tbody");
+  tb.innerHTML = "";
+
+  data.forEach(x => {
+    tb.innerHTML += `
+      <tr>
+        <td>${x.reservation_id}</td>
+        <td>${x.flight_number}</td>
+        <td>${x.leg_number}</td>
+        <td>${(x.flight_date || "").slice(0,10)}</td>
+        <td>${x.seat_number}</td>
+        <td>${x.customer_name}</td>
+        <td>${x.customer_phone}</td>
+        <td>${x.created_at}</td>
+        <td>
+          <button onclick="cancel(${x.reservation_id})">Cancel</button>
+        </td>
+      </tr>`;
+  });
+}
+
+async function cancel(id) {
+  if (!confirm("Cancel this reservation?")) return;
+
+  const r = await fetch(`/api/reservations/${id}`, { method: "DELETE" });
+  const data = await r.json();
+
+  if (!r.ok) {
+    msg.textContent = JSON.stringify(data, null, 2);
+    return;
+  }
+
+  msg.textContent = "Cancelled ✅";
+  load();
+}
+</script>

@@ -1,0 +1,180 @@
+<h2>Admin • Airports</h2>
+<a href="/admin">← back</a>
+
+<h4>Add Airport</h4>
+<input id="aCode" placeholder="Code (ICN)">
+<input id="aName" placeholder="Name">
+<input id="aCity" placeholder="City">
+<input id="aState" placeholder="State (optional)">
+<button onclick="addAirport()">Add</button>
+
+<p id="msg" style="color:#a00;"></p>
+
+<hr>
+
+<h4>All Airports</h4>
+<table id="tbl" border="1" cellpadding="6">
+  <thead>
+    <tr>
+      <th>Code</th><th>Name</th><th>City</th><th>State</th><th>Actions</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+<hr>
+
+<h4>Edit Airport</h4>
+<div id="editBox" style="display:none;border:1px solid #ccc;padding:10px;">
+  <div><b id="editKey"></b></div>
+  <input id="eName" placeholder="name (optional)">
+  <input id="eCity" placeholder="city (optional)">
+  <input id="eState" placeholder="state (optional)">
+  <button onclick="saveEdit()">Save</button>
+  <button onclick="cancelEdit()">Cancel</button>
+</div>
+
+<script>
+const el = (id) => document.getElementById(id);
+let editingCode = null;
+
+async function load() {
+  msg.textContent = "";
+  const r = await fetch("/api/admin/airports");
+  const data = await r.json();
+
+  const tb = document.querySelector("#tbl tbody");
+  tb.innerHTML = "";
+
+  data.forEach(a => {
+    tb.innerHTML += `
+      <tr>
+        <td>${a.airport_code}</td>
+        <td>${a.name}</td>
+        <td>${a.city}</td>
+        <td>${a.state || ""}</td>
+        <td>
+          <button onclick="editRow('${a.airport_code}','${escapeHtml(a.name)}','${escapeHtml(a.city)}','${escapeHtml(a.state || "")}')">Edit</button>
+          <button onclick="delRow('${a.airport_code}')">Delete</button>
+        </td>
+      </tr>`;
+  });
+}
+
+// kiçik təhlükəsizlik (xüsusən string-ləri input-a qoyanda)
+function escapeHtml(s){
+  return String(s)
+    .replaceAll("&","&amp;")
+    .replaceAll("<","&lt;")
+    .replaceAll(">","&gt;")
+    .replaceAll('"',"&quot;")
+    .replaceAll("'","&#039;");
+}
+
+async function addAirport() {
+  msg.style.color = "#a00";
+  msg.textContent = "";
+
+  const body = {
+    airport_code: el("aCode").value.trim().toUpperCase(),
+    name: el("aName").value.trim(),
+    city: el("aCity").value.trim(),
+    state: el("aState").value.trim()
+  };
+
+  // state boşdursa göndərməyək (backend onsuz null edir)
+  if (!body.state) delete body.state;
+
+  const r = await fetch("/api/admin/airports", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+
+  const data = await r.json().catch(() => ({}));
+
+  if (!r.ok) {
+    msg.textContent = data.message || JSON.stringify(data, null, 2) || "Add failed";
+    return;
+  }
+
+  // inputları təmizlə
+  el("aCode").value = "";
+  el("aName").value = "";
+  el("aCity").value = "";
+  el("aState").value = "";
+
+  await load();
+}
+
+function editRow(code, name, city, state) {
+  editingCode = code;
+  editKey.textContent = `Editing: ${code}`;
+  editBox.style.display = "block";
+
+  // istəsən mövcudu doldururuq (flight-legs-də boş idi)
+  eName.value = name || "";
+  eCity.value = city || "";
+  eState.value = state || "";
+}
+
+async function saveEdit() {
+  msg.style.color = "#a00";
+  msg.textContent = "";
+
+  if (!editingCode) return;
+
+  const body = {};
+  if (eName.value.trim()) body.name = eName.value.trim();
+  if (eCity.value.trim()) body.city = eCity.value.trim();
+  // state: boş qoysan, update etməsin. null etmək istəsən ayrıca düymə əlavə edərik.
+  if (eState.value.trim()) body.state = eState.value.trim();
+
+  if (Object.keys(body).length === 0) {
+    msg.textContent = "Heç bir sahə doldurulmayıb.";
+    return;
+  }
+
+  const r = await fetch(`/api/admin/airports/${editingCode}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    msg.textContent = data.message || JSON.stringify(data, null, 2) || "Edit failed";
+    return;
+  }
+
+  cancelEdit();
+  await load();
+}
+
+function cancelEdit() {
+  editBox.style.display = "none";
+  editingCode = null;
+  eName.value = "";
+  eCity.value = "";
+  eState.value = "";
+}
+
+async function delRow(code) {
+  msg.style.color = "#a00";
+  msg.textContent = "";
+
+  if (!confirm(`Delete airport ${code}? (may fail if referenced by flights/legs)`)) return;
+
+  const r = await fetch("/api/admin/airports/" + code, { method: "DELETE" });
+  const data = await r.json().catch(() => ({}));
+
+  if (!r.ok) {
+    msg.textContent = data.message || JSON.stringify(data, null, 2) || "Delete failed";
+    return;
+  }
+
+  await load();
+}
+
+load();
+</script>

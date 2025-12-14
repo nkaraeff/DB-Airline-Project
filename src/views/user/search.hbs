@@ -1,0 +1,59 @@
+<h2>Search Flights</h2>
+
+<input id="from" placeholder="From (ICN)">
+<input id="to" placeholder="To (CJU)">
+<input id="date" type="date">
+<button onclick="search()">Search</button>
+
+<table>
+  <thead>
+    <tr><th>Flight</th><th>Seats</th></tr>
+  </thead>
+  <tbody id="res"></tbody>
+</table>
+
+<p id="msg" style="color:#a00;margin-top:8px;"></p>
+
+<script>
+async function search() {
+  msg.textContent = "";
+  res.innerHTML = "";
+
+  if (!from.value || !to.value || !date.value) {
+    msg.textContent = "Please fill From, To and Date.";
+    return;
+  }
+
+  const url = `/api/flights/search?from=${encodeURIComponent(from.value.toUpperCase())}&to=${encodeURIComponent(to.value.toUpperCase())}&date=${date.value}`;
+
+  try {
+    const r = await fetch(url);
+    const text = await r.text();
+
+    if (!r.ok) {
+      msg.textContent = `Search failed (HTTP ${r.status})`;
+      console.error(text);
+      return;
+    }
+
+    const d = JSON.parse(text);
+
+    if (d.length === 0) {
+      msg.textContent = "No flights found for the given criteria.";
+      return;
+    }
+
+    d.forEach(x => {
+      res.innerHTML += `<tr>
+        <td>${x.flight_number}</td>
+        <td>${x.number_of_available_seats}</td>
+      </tr>`;
+    });
+
+  } catch (err) {
+    msg.textContent = "Network or server error.";
+    console.error(err);
+  }
+}
+</script>
+
